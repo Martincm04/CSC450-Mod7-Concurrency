@@ -1,0 +1,58 @@
+#include <iostream>
+#include <thread>
+#include <mutex>
+#include <chrono>
+
+std::mutex coutMutex;               // protects console output
+bool upThreadFinished = false;      // shared state (protected below)
+std::mutex stateMutex;              // protects upThreadFinished
+
+void countUpTo20() {
+    for (int i = 0; i <= 20; i++) {
+        {
+            std::lock_guard<std::mutex> lock(coutMutex);
+            std::cout << "Thread 1 (Up): " << i << std::endl;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(stateMutex);
+        upThreadFinished = true;
+    }
+}
+
+void countDownTo0() {
+    // Wait until thread 1 signals it's done (simple polling with sleep)
+    while (true) {
+        {
+            std::lock_guard<std::mutex> lock(stateMutex);
+            if (upThreadFinished) break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    }
+
+    for (int i = 20; i >= 0; i--) {
+        {
+            std::lock_guard<std::mutex> lock(coutMutex);
+            std::cout << "Thread 2 (Down): " << i << std::endl;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+    }
+}
+
+int main() {
+    {
+        std::lock_guard<std::mutex> lock(coutMutex);
+        std::cout << "Starting concurrency counter program..." << std::endl;
+    }
+
+    std::thread t1(countUpTo20);
+    std::thread t2(countDownTo0);
+
+    t1.join();
+    t2.join();
+
+    std::cout << "Done." << std::endl;
+    return 0;
+}
